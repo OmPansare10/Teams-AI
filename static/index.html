@@ -8,25 +8,29 @@
 </head>
 <body>
   <main>
-    <header style="margin-bottom: 22px">
+    <header class="page-header">
       <h1>Teams AI Reply Assistant</h1>
-      <div class="muted">Analyze any incoming message and your draft together. Get three context-aware replies.</div>
+      <p class="muted">Analyze any incoming message and your draft together. Get three context-aware replies.</p>
     </header>
 
     <section class="panel">
-      <label for="incoming">1. Incoming message (from anyone)</label>
-      <textarea id="incoming" placeholder="Paste the message you received...">I think we should change the design before the presentation.</textarea>
-    </section>
+      <div class="form-group">
+        <label for="incoming">1. Incoming Teams message (from anyone)</label>
+        <textarea id="incoming" placeholder="Paste the message you received...">Have you completed the project?</textarea>
+      </div>
 
-    <section class="panel">
-      <label for="draft">2. Your draft reply</label>
-      <textarea id="draft" placeholder="Type what you actually intend to say...">Yes, I also think it needs some changes.</textarea>
-      
-      <label for="context" style="margin-top: 14px">3. Earlier conversation context (optional)</label>
-      <textarea id="context" class="context" placeholder="Paste relevant earlier messages if needed..."></textarea>
-      
-      <div class="grid" style="margin-top: 14px">
-        <div>
+      <div class="form-group">
+        <label for="draft">2. Your draft reply</label>
+        <textarea id="draft" placeholder="Type what you actually intend to say...">I am still working on it and need more time.</textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="context">3. Earlier conversation context (optional)</label>
+        <textarea id="context" class="context" placeholder="Paste relevant earlier messages if needed..."></textarea>
+      </div>
+
+      <div class="grid">
+        <div class="form-group tone-group">
           <label for="tone">Tone</label>
           <select id="tone">
             <option value="professional">Professional</option>
@@ -35,24 +39,21 @@
             <option value="friendly">Friendly</option>
           </select>
         </div>
-        <button id="generate">Suggest replies</button>
+        <button id="generate" type="button">Generate replies</button>
       </div>
-      <div id="status" class="status" role="status">Suggestions refresh after you pause typing.</div>
+
+      <div id="status" class="status" role="status">Click "Generate replies" to produce 3 suggestions.</div>
     </section>
 
     <section class="panel">
       <h2>Three suggested replies</h2>
-      <div id="intent" class="muted" style="margin-bottom: 14px">Waiting for suggestions…</div>
+      <div id="intent" class="muted intent-text">Waiting for suggestions…</div>
       <div id="options" class="options">
         <div class="muted">Replies will appear here.</div>
       </div>
     </section>
-
-    <div class="note">
-      <strong>Prototype limitation:</strong> this page only reads text entered here. It is not yet connected to your native Teams chats or compose box. Review suggestions before sending, and don't submit confidential workplace information unless your organization approves this processing.
-    </div>
   </main>
-  
+
   <script src="script.js"></script>
 </body>
 </html>

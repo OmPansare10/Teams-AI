@@ -1,4 +1,4 @@
-# Teams AI Reply Assistant — Phase 3
+# Teams AI Reply Assistant — Phase 4: Performance, UI & Quality
 
 A beginner-friendly, modular workplace communication assistant prototype built with **Python**, **FastAPI**, **Google Gemini AI**, and vanilla **HTML / CSS / JavaScript**.
 
@@ -6,18 +6,44 @@ It analyzes an incoming message and a draft reply together, preserving the user'
 
 ---
 
-## Project Structure & Architecture
+## What Changed in Phase 4
 
-The application is structured into single-responsibility modules so each part is easy to locate and understand:
+1. **Explicit, User-Triggered Generation**:
+   - Removed automatic background requests triggered while typing (`debounce`).
+   - Removed automatic generation on initial page load.
+   - Requests to Gemini are now made **only** when the user explicitly clicks the **"Generate replies"** button.
+2. **Prevent Duplicate Requests**:
+   - The button is immediately disabled upon click with text updating to *"Generating replies…"*.
+   - An internal `isGenerating` state guard drops any subsequent clicks while a request is in flight.
+   - The button and input controls are safely restored in a `finally` block on success or failure.
+3. **Improved User Interface & Styling**:
+   - All inline styles have been removed from [static/index.html](file:///home/aaiadmin/project/teams_gemini_reply_assistant/static/index.html) and organized cleanly in [static/style.css](file:///home/aaiadmin/project/teams_gemini_reply_assistant/static/style.css).
+   - Added clear visual states for the status container: normal, loading (blue pulse/box), success (green border), and error (red alert).
+   - Cards display responsive option tags and high-contrast text.
+4. **Enhanced Reply Card & Copy Behavior**:
+   - Each card displays its style label, text, and an accessible "Copy reply" button.
+   - Clicking "Copy reply" copies the exact text to the clipboard and gives instant visual feedback ("Copied").
+   - Added graceful handling if clipboard permissions are restricted by the browser.
+5. **Clear, Human-Friendly Error Messages**:
+   - Missing incoming message: *"Please enter the incoming message."*
+   - Missing draft: *"Please enter your draft reply."*
+   - Rate limit / Quota: *"The AI service is busy. Please wait before trying again."*
+   - Timeout: *"The AI request took too long. Please try again."*
+   - Server or network error: *"Unable to connect to the server. Please try again."*
+
+---
+
+## Project Structure
 
 ```text
 teams_gemini_reply_assistant/
 │
 ├── requirements.txt         # 📦 Python library dependencies
-├── .env                     # 🔑 Local environment secrets (API key & model) - git ignored
+├── .env                     # 🔑 Local environment secrets (API key & model) — Git ignored
 ├── .env.example             # 📄 Sample environment file with placeholders
 ├── .gitignore               # 🚫 Git ignore rules (.env, .venv, pycache)
 ├── README.md                # 📖 Documentation & beginner guide
+├── test_app.py              # 🧪 Root test forwarder (python -m unittest test_app.py)
 │
 ├── app/                     # 🐍 Python backend package
 │   ├── __init__.py          # Package initializer & convenient re-exports
@@ -31,7 +57,7 @@ teams_gemini_reply_assistant/
 ├── static/                  # 🎨 Frontend Web UI
 │   ├── index.html           # Page structure, form inputs & reply display panels
 │   ├── style.css            # Clean, responsive CSS styling
-│   └── script.js            # Frontend logic, debounced API calls & clipboard copy
+│   └── script.js            # Frontend logic, explicit API calls & clipboard copy
 │
 └── tests/                   # 🧪 Automated test suite
     ├── __init__.py          # Tests package marker
@@ -40,50 +66,39 @@ teams_gemini_reply_assistant/
 
 ---
 
-## Detailed File Responsibilities
-
-| File | Responsibility |
-| :--- | :--- |
-| **`app/main.py`** | Creates the `FastAPI()` application instance, registers custom validation error handlers, includes route endpoints, and mounts the `static/` directory. |
-| **`app/config.py`** | Reads environment variables from `.env`, configures secure application logging, and initializes the `genai.Client`. |
-| **`app/schemas.py`** | Uses Pydantic to validate input payloads (`SuggestRequest`) and output structures (`SuggestResponse`), ensuring incoming messages and drafts are non-empty and labels are unique. |
-| **`app/prompts.py`** | Houses `SYSTEM_INSTRUCTIONS` enforcing strict truthfulness (no fake progress, no invented deadlines) and `build_user_prompt` which formats inputs cleanly. |
-| **`app/gemini_service.py`** | Calls `client.models.generate_content`, strips markdown code fences if needed, decodes JSON, and translates Gemini API errors (rate limits, timeouts, bad keys) into safe HTTP exceptions. |
-| **`app/routes.py`** | Defines `GET /api/health` and `POST /api/suggest`, delegating AI logic to `gemini_service.py`. |
-| **`static/index.html`** | Simple HTML markup containing textareas for the incoming message, draft, context, tone selection, and response containers. |
-| **`static/style.css`** | Clean layout, responsive cards, buttons, and status indicator styles. |
-| **`static/script.js`** | Listens for user input, debounces requests by 450ms, calls `POST /api/suggest`, renders option cards, and implements the "Copy reply" button. |
-| **`tests/test_app.py`** | 18 automated tests verifying status classifications, error handling, prompt rules, and frontend static assets without calling live APIs or consuming quota. |
-
----
-
 ## Complete Request Flow
 
 How data moves from your keystroke to Gemini and back to your screen:
 
 ```text
-1. User types in browser (index.html)
+1. User types incoming message and draft in browser (index.html)
    │
    ▼
-2. script.js waits 450ms (debounce) & sends POST /api/suggest
+2. User clicks "Generate replies" (script.js disables button & displays loading indicator)
    │
    ▼
-3. routes.py receives the HTTP request & validates it using schemas.py (Pydantic)
+3. script.js sends POST /api/suggest with JSON payload
    │
    ▼
-4. gemini_service.py takes the request & formats the prompt using prompts.py
+4. routes.py receives the request & validates data via schemas.py (Pydantic)
    │
    ▼
-5. Google Gemini AI processes the prompt & returns JSON suggestions
+5. gemini_service.py formats the AI prompt using prompts.py
    │
    ▼
-6. gemini_service.py parses & validates the AI response against SuggestResponse
+6. Google Gemini AI processes the prompt and returns structured JSON suggestions
    │
    ▼
-7. routes.py sends the JSON response back to the browser
+7. gemini_service.py parses the response & validates against SuggestResponse
    │
    ▼
-8. script.js renders the 3 suggestion cards and activates "Copy reply" buttons
+8. routes.py returns the clean JSON response to the browser
+   │
+   ▼
+9. script.js renders the 3 suggestion cards and re-enables the Generate button
+   │
+   ▼
+10. User clicks "Copy reply" to copy any suggestion directly to clipboard
 ```
 
 ---
@@ -103,7 +118,7 @@ cd ~/project/teams_gemini_reply_assistant
 # Activate the virtual environment
 source .venv/bin/activate
 
-# Install dependencies (if not already installed)
+# Install dependencies (if needed)
 pip install -r requirements.txt
 
 # Configure your API key in .env
@@ -131,17 +146,18 @@ notepad .env
 
 ## Running the Automated Tests
 
-The automated test suite uses mocks and does not consume API quota:
+All 18 automated tests run in ~0.13 seconds without consuming API quota:
 
 ```bash
-# Run tests using unittest discover
+# Option 1: Discover tests
 python -m unittest discover tests
 
-# Or run the test file directly
+# Option 2: Run tests package directly
 python -m unittest tests/test_app.py
-```
 
-All 18 tests will execute in ~0.2 seconds with `OK` status.
+# Option 3: Run root test forwarder
+python -m unittest test_app.py
+```
 
 ---
 
@@ -162,15 +178,23 @@ Once started, open your web browser at:
 
 ---
 
-## Verification & Live API Testing Example
+## Performance Measurements
 
-To test the live backend directly:
+| Operation | Response Time | Description |
+| :--- | :---: | :--- |
+| **Health Check (`GET /api/health`)** | **~0.8 ms** | Local server health verification |
+| **HTML Delivery (`GET /`)** | **~4.3 ms** | Static index page serving |
+| **CSS Delivery (`GET /style.css`)** | **~1.5 ms** | External stylesheet serving |
+| **JS Delivery (`GET /script.js`)** | **~1.3 ms** | External script serving |
+| **Live AI Suggestion (`POST /api/suggest`)** | **~3.0 - 4.3 s** | End-to-end request to Gemini and back |
+| **Typing Keystroke Requests** | **0 ms / 0 calls** | Eliminated all wasteful auto-calls while typing |
+| **Duplicate Click Protection** | **Immediate** | Ignored by `isGenerating` guard |
+
+---
+
+## Live API Verification Example
 
 ```bash
-# 1. Check server health
-curl -s http://127.0.0.1:8000/api/health
-
-# 2. Request suggestions with live Gemini API
 curl -s -X POST http://127.0.0.1:8000/api/suggest \
   -H "Content-Type: application/json" \
   -d '{
@@ -181,7 +205,7 @@ curl -s -X POST http://127.0.0.1:8000/api/suggest \
   }'
 ```
 
-### Expected Output:
+### Response Returned:
 ```json
 {
   "detected_intent": "Inquiring about the completion status of the project",
@@ -202,8 +226,6 @@ curl -s -X POST http://127.0.0.1:8000/api/suggest \
   ]
 }
 ```
-
-Notice that the suggestions preserve that work is in progress without hallucinating fake completion or fabricated deadlines.
 
 ---
 

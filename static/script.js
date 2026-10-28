@@ -1,7 +1,7 @@
 /**
  * Teams AI Reply Assistant - Frontend Behavior
  * --------------------------------------------
- * Handles user input, sends requests to the /api/suggest endpoint,
+ * Handles user input, sends requests to the /api/suggest endpoint on demand,
  * renders reply cards, and supports copying replies to the clipboard.
  */
 
@@ -15,8 +15,16 @@ const optionsEl = document.getElementById("options");
 const intentEl = document.getElementById("intent");
 const button = document.getElementById("generate");
 
-let timer = null;
-let requestId = 0;
+// Flag to prevent duplicate concurrent requests
+let isGenerating = false;
+
+/**
+ * Sets status message and visual styling.
+ */
+function setStatus(message, type = "normal") {
+  statusEl.textContent = message;
+  statusEl.className = `status ${type}`.trim();
+}
 
 /**
  * Helper to create an element with text content.
@@ -32,9 +40,21 @@ function makeText(tag, text) {
  */
 function render(data) {
   optionsEl.replaceChildren();
-  intentEl.textContent = `Intent: ${data.detected_intent} · Draft classification: ${data.detected_draft_status}`;
+
+  // Validate response format
+  if (!data || !Array.isArray(data.suggestions) || data.suggestions.length !== 3) {
+    setStatus("Unable to generate replies right now. Invalid response from server.", "error");
+    return;
+  }
+
+  intentEl.textContent = `Intent: ${data.detected_intent || "Detected"} · Draft status: ${data.detected_draft_status || "Standard"}`;
 
   data.suggestions.forEach((item, i) => {
+    // Skip empty or malformed replies
+    if (!item || !item.reply || typeof item.reply !== "string" || !item.reply.trim()) {
+      return;
+    }
+
     const card = document.createElement("article");
     card.className = "option";
 
@@ -44,15 +64,22 @@ function render(data) {
     const title = makeText("h3", `Option ${i + 1} · ${item.label}`);
     const copy = makeText("button", "Copy reply");
     copy.className = "secondary";
+    copy.type = "button";
 
     // Clipboard copy interaction
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(item.reply);
         copy.textContent = "Copied";
-        setTimeout(() => (copy.textContent = "Copy reply"), 1200);
+        copy.classList.add("copied");
+        setStatus(`Copied ${item.label} reply to clipboard.`, "success");
+        setTimeout(() => {
+          copy.textContent = "Copy reply";
+          copy.classList.remove("copied");
+        }, 1500);
       } catch {
         statusEl.textContent = "Clipboard unavailable; select and copy the reply manually.";
+        statusEl.className = "status error";
       }
     });
 
@@ -63,20 +90,32 @@ function render(data) {
 }
 
 /**
- * Sends request to backend to generate suggestions.
+ * Sends request to backend to generate suggestions on explicit user click.
  */
 async function generate() {
+  // Prevent duplicate concurrent requests
+  if (isGenerating) return;
+
   const incoming = incomingEl.value.trim();
   const draft = draftEl.value.trim();
-  const id = ++requestId;
 
-  if (!incoming || !draft) {
-    statusEl.textContent = "Please enter both the incoming message and your draft.";
+  // Validate user inputs before sending network request
+  if (!incoming) {
+    setStatus("Please enter the incoming message.", "error");
+    incomingEl.focus();
+    return;
+  }
+  if (!draft) {
+    setStatus("Please enter your draft reply.", "error");
+    draftEl.focus();
     return;
   }
 
+  // Update UI to loading state
+  isGenerating = true;
   button.disabled = true;
-  statusEl.textContent = "Analyzing both messages…";
+  button.textContent = "Generating replies…";
+  setStatus("Generating 3 replies with Gemini AI…", "loading");
 
   try {
     const res = await fetch("/api/suggest", {
@@ -90,40 +129,36 @@ async function generate() {
       }),
     });
 
-    const data = await res.json();
-    if (id !== requestId) return;
+    const data = await res.json().catch(() => null);
 
     if (!res.ok) {
-      throw new Error(data.detail || "Request failed");
+      let friendlyError = "Unable to generate replies right now. Please try again.";
+      if (res.status === 429) {
+        friendlyError = "The AI service is busy. Please wait before trying again.";
+      } else if (res.status === 504) {
+        friendlyError = "The AI request took too long. Please try again.";
+      } else if (data && typeof data.detail === "string" && data.detail.trim()) {
+        friendlyError = data.detail;
+      }
+      throw new Error(friendlyError);
     }
 
     render(data);
-    statusEl.textContent = "Suggestions updated. Review before sending.";
+    setStatus("Suggestions ready! Review and copy your favorite reply.", "success");
   } catch (e) {
-    if (id === requestId) {
-      statusEl.textContent = e.message;
+    let message = e.message;
+    if (e.name === "TypeError" || message === "Failed to fetch") {
+      message = "Unable to connect to the server. Please try again.";
     }
+    statusEl.textContent = e.message;
+    statusEl.className = "status error";
   } finally {
-    if (id === requestId) {
-      button.disabled = false;
-    }
+    // Restore button state
+    isGenerating = false;
+    button.disabled = false;
+    button.textContent = "Generate replies";
   }
 }
 
-/**
- * Debounce auto-generation on typing pauses (450ms).
- */
-function schedule() {
-  clearTimeout(timer);
-  timer = setTimeout(generate, 450);
-}
-
-// Event Listeners
-incomingEl.addEventListener("input", schedule);
-draftEl.addEventListener("input", schedule);
-contextEl.addEventListener("input", schedule);
-toneEl.addEventListener("change", schedule);
+// Generate ONLY when the user explicitly clicks the button
 button.addEventListener("click", generate);
-
-// Initial run on page load
-generate();

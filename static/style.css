@@ -1,11 +1,30 @@
 /* ==========================================================================
-   Teams AI Reply Assistant - Styling
+   Teams AI Reply Assistant - Clean, Modern & Responsive Styling
    ========================================================================== */
 
 :root {
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #172033;
-  background-color: #f4f6fa;
+  --font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-text-main: #172033;
+  --color-text-muted: #5c667a;
+  --color-bg: #f4f6fa;
+  --color-card-bg: #ffffff;
+  --color-border: #dfe4ee;
+  --color-primary: #245fcb;
+  --color-primary-hover: #1d4eb0;
+  --color-primary-light: #eaf0fc;
+  --color-primary-light-text: #194a9b;
+  --color-success-bg: #dcfce7;
+  --color-success-text: #166534;
+  --color-error-bg: #fef2f2;
+  --color-error-border: #fecaca;
+  --color-error-text: #991b1b;
+  --color-loading-bg: #eff6ff;
+  --color-loading-border: #bfdbfe;
+  --color-loading-text: #1e40af;
+  --shadow-panel: 0 4px 16px rgba(21, 41, 75, 0.05);
+  --shadow-card: 0 2px 8px rgba(21, 41, 75, 0.04);
+  --border-radius-panel: 14px;
+  --border-radius-control: 8px;
 }
 
 * {
@@ -14,130 +33,213 @@
 
 body {
   margin: 0;
+  font-family: var(--font-family);
+  color: var(--color-text-main);
+  background-color: var(--color-bg);
+  line-height: 1.5;
 }
 
 main {
-  max-width: 920px;
-  margin: 34px auto;
-  padding: 0 18px 36px;
+  max-width: 900px;
+  margin: 32px auto;
+  padding: 0 20px 40px;
 }
 
-/* Typography */
+/* Page Header */
+.page-header {
+  margin-bottom: 24px;
+}
+
 h1 {
-  font-size: clamp(26px, 4vw, 34px);
-  margin: 0 0 8px;
+  font-size: clamp(24px, 3.5vw, 32px);
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: var(--color-text-main);
 }
 
 h2 {
   font-size: 20px;
-  margin: 0 0 4px;
+  font-weight: 650;
+  margin: 0 0 8px;
 }
 
 .muted {
-  color: #5c667a;
-  line-height: 1.5;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  margin: 0;
 }
 
-/* Card Panels */
+.intent-text {
+  margin-bottom: 14px;
+}
+
+/* Panels */
 .panel {
-  background: #ffffff;
-  border: 1px solid #dfe4ee;
-  border-radius: 16px;
-  padding: 20px;
-  margin-bottom: 16px;
-  box-shadow: 0 4px 16px rgba(21, 41, 75, 0.04);
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-panel);
+  padding: 22px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-panel);
 }
 
-/* Form Controls */
+/* Form Groups & Inputs */
+.form-group {
+  margin-bottom: 16px;
+}
+
+.form-group:last-child {
+  margin-bottom: 0;
+}
+
 label {
   display: block;
-  font-weight: 650;
-  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: var(--color-text-main);
 }
 
 textarea,
 select {
   width: 100%;
   border: 1px solid #cbd3e1;
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: var(--border-radius-control);
+  padding: 12px 14px;
   font: inherit;
-  background: white;
+  font-size: 14px;
+  background: #ffffff;
   color: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 textarea {
-  min-height: 90px;
+  min-height: 85px;
   resize: vertical;
+}
+
+textarea.context {
+  min-height: 65px;
 }
 
 textarea:focus,
 select:focus {
-  outline: 2px solid #91b7ff;
+  outline: none;
   border-color: #3778d6;
+  box-shadow: 0 0 0 3px rgba(55, 120, 214, 0.18);
 }
 
+/* Control Grid (Tone + Generate Button) */
 .grid {
   display: grid;
   grid-template-columns: 1fr 220px;
   gap: 16px;
   align-items: end;
+  margin-top: 16px;
 }
 
-.context {
-  min-height: 68px;
+.tone-group {
+  margin-bottom: 0;
 }
 
 /* Buttons */
 button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  background: #245fcb;
-  color: white;
-  padding: 10px 14px;
-  border-radius: 8px;
+  background: var(--color-primary);
+  color: #ffffff;
+  padding: 11px 18px;
+  border-radius: var(--border-radius-control);
   font: inherit;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.05s ease;
+  user-select: none;
 }
 
-button:hover {
-  background: #1d4eb0;
+button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
 }
 
-button.secondary {
-  background: #eaf0fc;
-  color: #194a9b;
-}
-
-button.secondary:hover {
-  background: #d8e4f8;
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button:disabled {
-  opacity: 0.55;
-  cursor: wait;
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-/* Status text */
+button.secondary {
+  background: var(--color-primary-light);
+  color: var(--color-primary-light-text);
+  font-size: 13px;
+  padding: 7px 13px;
+  font-weight: 550;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #d9e6fc;
+}
+
+button.secondary.copied {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+/* Status Notifications */
 .status {
   font-size: 14px;
-  margin-top: 10px;
-  min-height: 20px;
-  color: #5c667a;
+  margin-top: 14px;
+  min-height: 22px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  background: #f8fafc;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.status.loading {
+  color: var(--color-loading-text);
+  background: var(--color-loading-bg);
+  border-color: var(--color-loading-border);
+}
+
+.status.error {
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+  border-color: var(--color-error-border);
+  font-weight: 500;
+}
+
+.status.success {
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+  border-color: #bbf7d0;
 }
 
 /* Reply Option Cards */
 .options {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 .option {
-  border: 1px solid #dfe4ee;
-  border-radius: 12px;
-  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 16px;
   background: #ffffff;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.option:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(21, 41, 75, 0.07);
 }
 
 .optionhead {
@@ -150,33 +252,32 @@ button:disabled {
 
 .option h3 {
   font-size: 15px;
+  font-weight: 650;
   margin: 0;
-  color: #1e293b;
+  color: var(--color-text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .option p {
   margin: 0;
   white-space: pre-wrap;
-  line-height: 1.5;
-  color: #334155;
+  line-height: 1.55;
+  color: #2c3a50;
+  font-size: 14.5px;
 }
 
-/* Note box */
-.note {
-  background: #fff8e8;
-  border: 1px solid #f0dca8;
-  border-radius: 10px;
-  padding: 12px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-/* Responsive adjustment */
+/* Responsive Styles */
 @media (max-width: 650px) {
+  main {
+    margin: 16px auto;
+    padding: 0 14px 28px;
+  }
   .grid {
     grid-template-columns: 1fr;
   }
-  main {
-    margin-top: 20px;
+  .panel {
+    padding: 16px;
   }
 }

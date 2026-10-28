@@ -95,40 +95,40 @@ def generate_suggestions(client, model: str, req: SuggestRequest) -> SuggestResp
         if code == 429 or "RESOURCE_EXHAUSTED" in err_msg or "quota" in err_msg.lower():
             raise HTTPException(
                 status_code=429,
-                detail="AI service rate limit or quota exceeded. Please wait a moment before trying again."
+                detail="The AI service is busy (rate limit or quota exceeded). Please wait before trying again."
             ) from api_err
 
         # Model not found (404)
         if code == 404 or "NOT_FOUND" in err_msg or "is not found" in err_msg.lower():
             raise HTTPException(
                 status_code=502,
-                detail=f"The configured Gemini model '{model}' was not found or is unavailable."
+                detail=f"Unable to generate replies right now. The configured model '{model}' was not found."
             ) from api_err
 
         # Upstream service server error (500, 503, etc.)
         if code and code >= 500:
             raise HTTPException(
                 status_code=502,
-                detail="AI service is currently experiencing internal errors. Please try again later."
+                detail="Unable to generate replies right now. AI service is experiencing internal errors. Please try again."
             ) from api_err
 
         raise HTTPException(
             status_code=502,
-            detail="AI service request failed. Please check your inputs and try again."
+            detail="Unable to generate replies right now. Please check your inputs and try again."
         ) from api_err
 
     except (httpx.TimeoutException, TimeoutError) as timeout_err:
         logger.error("Gemini request timed out: %s", type(timeout_err).__name__)
         raise HTTPException(
             status_code=504,
-            detail="AI provider request timed out. Please try again."
+            detail="The AI request took too long (timed out). Please try again."
         ) from timeout_err
 
     except (httpx.NetworkError, ConnectionError) as net_err:
         logger.error("Gemini network error: %s", type(net_err).__name__)
         raise HTTPException(
             status_code=502,
-            detail="Network connection to AI provider failed. Please check connectivity."
+            detail="Unable to connect to the server or AI provider. Please check connectivity and try again."
         ) from net_err
 
     except (ValueError, json.JSONDecodeError) as val_err:
@@ -142,5 +142,5 @@ def generate_suggestions(client, model: str, req: SuggestRequest) -> SuggestResp
         logger.error("Unexpected error in suggest endpoint: %s", type(exc).__name__)
         raise HTTPException(
             status_code=500,
-            detail="An unexpected error occurred while generating suggestions."
+            detail="Unable to generate replies right now. Please try again."
         ) from exc
