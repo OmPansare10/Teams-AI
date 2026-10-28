@@ -1,8 +1,8 @@
 """
-Services Module
----------------
-Encapsulates communication with Google Gemini AI, response parsing,
-and robust error handling.
+app/gemini_service.py - Gemini AI Integration
+----------------------------------------------
+Communicates with the Google Gemini AI API, parses JSON responses,
+and translates provider errors into safe HTTP exceptions.
 """
 
 import json
@@ -10,17 +10,15 @@ from fastapi import HTTPException
 from google.genai import errors, types
 import httpx
 
-import config
-from models import SuggestRequest, SuggestResponse
-from prompts import SYSTEM_INSTRUCTIONS, build_user_prompt
-
-logger = config.logger
+from app.config import logger
+from app.prompts import SYSTEM_INSTRUCTIONS, build_user_prompt
+from app.schemas import SuggestRequest, SuggestResponse
 
 
 def parse_and_validate_gemini_response(response) -> SuggestResponse:
     """
     Parses and validates Gemini API response into a SuggestResponse model.
-    Handles parsed objects, raw JSON strings, and markdown code fences.
+    Handles parsed objects, raw JSON text, and markdown code fences.
     """
     # 1. Check if the SDK already populated the parsed model
     parsed = getattr(response, "parsed", None)
@@ -30,7 +28,7 @@ def parse_and_validate_gemini_response(response) -> SuggestResponse:
         if isinstance(parsed, dict):
             return SuggestResponse.model_validate(parsed)
 
-    # 2. Extract raw text
+    # 2. Extract raw text from the response
     raw_text = getattr(response, "text", None)
     if raw_text is None or not raw_text.strip():
         raise ValueError("AI provider returned an empty response.")
@@ -45,6 +43,7 @@ def parse_and_validate_gemini_response(response) -> SuggestResponse:
             lines = lines[:-1]
         raw = "\n".join(lines).strip()
 
+    # 3. Decode JSON string
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as jde:
@@ -53,6 +52,7 @@ def parse_and_validate_gemini_response(response) -> SuggestResponse:
     if not isinstance(data, dict):
         raise ValueError("AI provider response is not a valid JSON object.")
 
+    # 4. Validate structure with Pydantic
     return SuggestResponse.model_validate(data)
 
 
@@ -76,7 +76,7 @@ def generate_suggestions(client, model: str, req: SuggestRequest) -> SuggestResp
         return parse_and_validate_gemini_response(response)
 
     except HTTPException:
-        # Re-raise explicit HTTP exceptions without altering them
+        # Re-raise explicit HTTP exceptions without modification
         raise
 
     except errors.APIError as api_err:
@@ -84,28 +84,28 @@ def generate_suggestions(client, model: str, req: SuggestRequest) -> SuggestResp
         err_msg = str(api_err)
         logger.error("Gemini APIError: code=%s, type=%s", code, type(api_err).__name__)
 
-        # Check authentication / permission failures
+        # Authentication / permission errors (401, 403)
         if code in (401, 403) or "API_KEY_INVALID" in err_msg or "PERMISSION_DENIED" in err_msg:
             raise HTTPException(
                 status_code=502,
                 detail="Authentication failed with the AI service. Please verify your GEMINI_API_KEY."
             ) from api_err
 
-        # Check rate limits / quota
+        # Rate limits or quota exhaustion (429)
         if code == 429 or "RESOURCE_EXHAUSTED" in err_msg or "quota" in err_msg.lower():
             raise HTTPException(
                 status_code=429,
                 detail="AI service rate limit or quota exceeded. Please wait a moment before trying again."
             ) from api_err
 
-        # Check model not found
+        # Model not found (404)
         if code == 404 or "NOT_FOUND" in err_msg or "is not found" in err_msg.lower():
             raise HTTPException(
                 status_code=502,
                 detail=f"The configured Gemini model '{model}' was not found or is unavailable."
             ) from api_err
 
-        # Provider server errors (500, 503, etc.)
+        # Upstream service server error (500, 503, etc.)
         if code and code >= 500:
             raise HTTPException(
                 status_code=502,

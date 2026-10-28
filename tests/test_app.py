@@ -1,3 +1,18 @@
+"""
+tests/test_app.py - Automated Test Suite
+----------------------------------------
+Verifies all application behavior using mocks to ensure tests are fast,
+deterministic, and do not consume real Gemini API quota.
+Covers:
+- Standard suggestion generation
+- Input validations and error status codes
+- AI schema compliance & label uniqueness
+- Safe handling of AI errors (auth, quota, timeout, malformed output)
+- Truthfulness rules in system prompt
+- Frontend structure & static assets
+- Modular imports
+"""
+
 import json
 import unittest
 from unittest.mock import MagicMock
@@ -7,7 +22,8 @@ from google.genai import errors
 import httpx
 
 import app
-from app import SuggestRequest, SuggestResponse, ReplyOption, SYSTEM_INSTRUCTIONS
+from app.prompts import SYSTEM_INSTRUCTIONS
+from app.schemas import ReplyOption, SuggestRequest, SuggestResponse
 
 
 class TestTeamsReplyAssistant(unittest.TestCase):
@@ -290,8 +306,13 @@ class TestTeamsReplyAssistant(unittest.TestCase):
 
         # Verify element with id status exists for displaying messages
         self.assertIn('id="status"', content)
-        # Verify status is rendered on error
-        self.assertIn("statusEl.textContent=e.message", content)
+
+        # Verify script.js is served and sets error text on status element
+        script_res = self.client.get("/script.js")
+        self.assertEqual(script_res.status_code, 200)
+        script_content = script_res.text
+        self.assertIn("statusEl.textContent = e.message", script_content)
+
         # Verify API errors return JSON with detail string that matches JS expectation
         err_res = self.client.post("/api/suggest", json={
             "incoming_message": "   ",
@@ -302,19 +323,23 @@ class TestTeamsReplyAssistant(unittest.TestCase):
         self.assertIsInstance(detail, str)
         self.assertIn("incoming_message", detail)
 
-    # Requirement 14: The copy buttons still work in the frontend markup
+    # Requirement 14: The copy buttons work in the frontend markup
     def test_14_copy_buttons_work(self):
+        # Verify script.js is referenced in index.html
         index_res = self.client.get("/index.html")
         self.assertEqual(index_res.status_code, 200)
-        content = index_res.text
+        self.assertIn('src="script.js"', index_res.text)
 
-        # Verify copy reply button creation and clipboard integration
-        self.assertIn("Copy reply", content)
-        self.assertIn("navigator.clipboard.writeText", content)
-        self.assertIn("Copied", content)
-        self.assertIn("Clipboard unavailable", content)
+        # Verify copy reply button creation and clipboard integration in script.js
+        script_res = self.client.get("/script.js")
+        self.assertEqual(script_res.status_code, 200)
+        script_content = script_res.text
+        self.assertIn("Copy reply", script_content)
+        self.assertIn("navigator.clipboard.writeText", script_content)
+        self.assertIn("Copied", script_content)
+        self.assertIn("Clipboard unavailable", script_content)
 
-    # Additional: Truthfulness and intent preservation rules
+    # Requirement 15: Truthfulness and intent preservation rules
     def test_15_truthfulness_and_intent_preservation(self):
         # 1. Verify SYSTEM_INSTRUCTIONS contains core truthfulness rules
         self.assertIn("NEVER claim that work is complete", SYSTEM_INSTRUCTIONS)
@@ -340,7 +365,7 @@ class TestTeamsReplyAssistant(unittest.TestCase):
             )
             self.assertEqual(resp_obj.detected_draft_status, st)
 
-    # Additional: Network timeout handling
+    # Requirement 16: Network timeout handling
     def test_16_network_timeout_handling(self):
         self.mock_gemini.models.generate_content.side_effect = httpx.TimeoutException("Connection timed out")
         res = self.client.post("/api/suggest", json={
@@ -350,7 +375,7 @@ class TestTeamsReplyAssistant(unittest.TestCase):
         self.assertEqual(res.status_code, 504)
         self.assertIn("timed out", res.json().get("detail", "").lower())
 
-    # Additional: Unconfigured client handling
+    # Requirement 17: Unconfigured client handling
     def test_17_unconfigured_client_handling(self):
         app.client = None
         res = self.client.post("/api/suggest", json={
@@ -360,22 +385,17 @@ class TestTeamsReplyAssistant(unittest.TestCase):
         self.assertEqual(res.status_code, 503)
         self.assertIn("GEMINI_API_KEY is missing", res.json().get("detail", ""))
 
-
-    # Additional: Modular architecture imports
+    # Requirement 18: Modular architecture imports
     def test_18_modular_architecture_imports(self):
-        import config
-        import models
-        import prompts
-        import services
-        import routes
+        from app import config, gemini_service, main, prompts, routes, schemas
 
         self.assertIsNotNone(config.MODEL)
         self.assertIsNotNone(prompts.SYSTEM_INSTRUCTIONS)
-        self.assertTrue(hasattr(models, "SuggestRequest"))
-        self.assertTrue(hasattr(services, "generate_suggestions"))
+        self.assertTrue(hasattr(schemas, "SuggestRequest"))
+        self.assertTrue(hasattr(gemini_service, "generate_suggestions"))
         self.assertTrue(hasattr(routes, "router"))
+        self.assertTrue(hasattr(main, "app"))
 
 
 if __name__ == "__main__":
     unittest.main()
-

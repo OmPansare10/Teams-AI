@@ -1,17 +1,18 @@
 """
-API Routes Module
------------------
-Defines the FastAPI endpoints for health checks and reply suggestions,
-along with request validation exception handlers.
+app/routes.py - API Endpoints & Route Handlers
+---------------------------------------------
+Defines HTTP endpoints for the application:
+- GET /api/health   : Checks API key and configured model
+- POST /api/suggest : Generates 3 reply suggestions via Gemini service
 """
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-import config
-from models import SuggestRequest, SuggestResponse
-from services import generate_suggestions
+import app.config as config
+from app.gemini_service import generate_suggestions
+from app.schemas import SuggestRequest, SuggestResponse
 
 logger = config.logger
 router = APIRouter()
@@ -19,7 +20,7 @@ router = APIRouter()
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """
-    Formats 422 validation errors into user-friendly error messages.
+    Formats 422 validation errors into clear, human-readable error messages.
     """
     errors_list = exc.errors()
     messages = []
@@ -38,6 +39,17 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(status_code=422, content={"detail": detail_str})
 
 
+def get_active_client():
+    """
+    Returns the active Gemini client.
+    Supports runtime overrides on app.client for automated testing.
+    """
+    import app
+    if hasattr(app, "client"):
+        return app.client
+    return config.client
+
+
 @router.get("/api/health")
 def health():
     """Health check endpoint to verify server status and model configuration."""
@@ -50,11 +62,10 @@ def health():
 
 @router.post("/api/suggest", response_model=SuggestResponse)
 def suggest(req: SuggestRequest):
-    """Generates three context-aware reply suggestions using Gemini AI."""
-    import app
-    current_client = getattr(app, "client", config.client)
+    """Endpoint to generate 3 reply suggestions based on input message and draft."""
+    active_client = get_active_client()
 
-    if not current_client:
+    if not active_client:
         logger.error("Suggestion requested but Gemini client is not configured.")
         raise HTTPException(
             status_code=503,
@@ -62,7 +73,7 @@ def suggest(req: SuggestRequest):
         )
 
     return generate_suggestions(
-        client=current_client,
+        client=active_client,
         model=config.MODEL,
         req=req
     )

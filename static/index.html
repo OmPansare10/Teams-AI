@@ -1,100 +1,58 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teams AI Reply Assistant</title>
-<style>
-:root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa}
-*{box-sizing:border-box}body{margin:0}main{max-width:920px;margin:34px auto;padding:0 18px 36px}
-h1{font-size:clamp(26px,4vw,34px);margin:0 0 8px}h2{font-size:20px;margin:0 0 4px}
-.muted{color:#5c667a;line-height:1.5}.panel{background:#fff;border:1px solid #dfe4ee;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 4px 16px #15294b0a}
-label{display:block;font-weight:650;margin:0 0 8px}textarea,select{width:100%;border:1px solid #cbd3e1;border-radius:10px;padding:12px;font:inherit;background:white;color:inherit}
-textarea{min-height:90px;resize:vertical}textarea:focus,select:focus{outline:2px solid #91b7ff;border-color:#3778d6}
-.grid{display:grid;grid-template-columns:1fr 220px;gap:16px;align-items:end}.context{min-height:68px}
-button{border:0;background:#245fcb;color:white;padding:10px 14px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
-button.secondary{background:#eaf0fc;color:#194a9b}button:disabled{opacity:.55;cursor:wait}
-.status{font-size:14px;margin-top:10px;min-height:20px;color:#5c667a}.options{display:grid;gap:12px}
-.option{border:1px solid #dfe4ee;border-radius:12px;padding:14px}.optionhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
-.option h3{font-size:15px;margin:0}.option p{margin:0;white-space:pre-wrap;line-height:1.5}
-.note{background:#fff8e8;border:1px solid #f0dca8;border-radius:10px;padding:12px;font-size:14px;line-height:1.5}
-@media(max-width:650px){.grid{grid-template-columns:1fr}main{margin-top:20px}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teams AI Reply Assistant</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<header style="margin-bottom:22px">
-<h1>Teams AI Reply Assistant</h1>
-<div class="muted">Analyze any incoming message and your draft together. Get three context-aware replies.</div>
-</header>
+  <main>
+    <header style="margin-bottom: 22px">
+      <h1>Teams AI Reply Assistant</h1>
+      <div class="muted">Analyze any incoming message and your draft together. Get three context-aware replies.</div>
+    </header>
 
-<section class="panel">
-<label for="incoming">1. Incoming message (from anyone)</label>
-<textarea id="incoming" placeholder="Paste the message you received...">I think we should change the design before the presentation.</textarea>
-</section>
+    <section class="panel">
+      <label for="incoming">1. Incoming message (from anyone)</label>
+      <textarea id="incoming" placeholder="Paste the message you received...">I think we should change the design before the presentation.</textarea>
+    </section>
 
-<section class="panel">
-<label for="draft">2. Your draft reply</label>
-<textarea id="draft" placeholder="Type what you actually intend to say...">Yes, I also think it needs some changes.</textarea>
-<label for="context" style="margin-top:14px">3. Earlier conversation context (optional)</label>
-<textarea id="context" class="context" placeholder="Paste relevant earlier messages if needed..."></textarea>
-<div class="grid" style="margin-top:14px">
-<div><label for="tone">Tone</label>
-<select id="tone">
-<option value="professional">Professional</option><option value="polite">Polite</option>
-<option value="concise">Concise</option><option value="friendly">Friendly</option>
-</select></div>
-<button id="generate">Suggest replies</button>
-</div>
-<div id="status" class="status" role="status">Suggestions refresh after you pause typing.</div>
-</section>
+    <section class="panel">
+      <label for="draft">2. Your draft reply</label>
+      <textarea id="draft" placeholder="Type what you actually intend to say...">Yes, I also think it needs some changes.</textarea>
+      
+      <label for="context" style="margin-top: 14px">3. Earlier conversation context (optional)</label>
+      <textarea id="context" class="context" placeholder="Paste relevant earlier messages if needed..."></textarea>
+      
+      <div class="grid" style="margin-top: 14px">
+        <div>
+          <label for="tone">Tone</label>
+          <select id="tone">
+            <option value="professional">Professional</option>
+            <option value="polite">Polite</option>
+            <option value="concise">Concise</option>
+            <option value="friendly">Friendly</option>
+          </select>
+        </div>
+        <button id="generate">Suggest replies</button>
+      </div>
+      <div id="status" class="status" role="status">Suggestions refresh after you pause typing.</div>
+    </section>
 
-<section class="panel">
-<h2>Three suggested replies</h2>
-<div id="intent" class="muted" style="margin-bottom:14px">Waiting for suggestions…</div>
-<div id="options" class="options"><div class="muted">Replies will appear here.</div></div>
-</section>
+    <section class="panel">
+      <h2>Three suggested replies</h2>
+      <div id="intent" class="muted" style="margin-bottom: 14px">Waiting for suggestions…</div>
+      <div id="options" class="options">
+        <div class="muted">Replies will appear here.</div>
+      </div>
+    </section>
 
-<div class="note"><strong>Prototype limitation:</strong> this page only reads text entered here. It is not yet connected to your native Teams chats or compose box. Review suggestions before sending, and don't submit confidential workplace information unless your organization approves this processing.</div>
-</main>
-<script>
-const incomingEl=document.getElementById('incoming'), draftEl=document.getElementById('draft'),
-contextEl=document.getElementById('context'), toneEl=document.getElementById('tone'),
-statusEl=document.getElementById('status'), optionsEl=document.getElementById('options'),
-intentEl=document.getElementById('intent'), button=document.getElementById('generate');
-let timer=null, requestId=0;
-function makeText(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
-function render(data){
- optionsEl.replaceChildren();
- intentEl.textContent=`Intent: ${data.detected_intent} · Draft classification: ${data.detected_draft_status}`;
- data.suggestions.forEach((item,i)=>{
-  const card=document.createElement('article');card.className='option';
-  const head=document.createElement('div');head.className='optionhead';
-  const title=makeText('h3',`Option ${i+1} · ${item.label}`);
-  const copy=makeText('button','Copy reply');copy.className='secondary';
-  copy.addEventListener('click',async()=>{
-   try{await navigator.clipboard.writeText(item.reply);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy reply',1200)}
-   catch{statusEl.textContent='Clipboard unavailable; select and copy the reply manually.'}
-  });
-  head.append(title,copy);card.append(head,makeText('p',item.reply));optionsEl.append(card);
- });
-}
-async function generate(){
- const incoming=incomingEl.value.trim(),draft=draftEl.value.trim(),id=++requestId;
- if(!incoming||!draft){statusEl.textContent='Please enter both the incoming message and your draft.';return}
- button.disabled=true;statusEl.textContent='Analyzing both messages…';
- try{
-  const res=await fetch('/api/suggest',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({incoming_message:incoming,draft_message:draft,context:contextEl.value.trim(),tone:toneEl.value})});
-  const data=await res.json();if(id!==requestId)return;if(!res.ok)throw new Error(data.detail||'Request failed');
-  render(data);statusEl.textContent='Suggestions updated. Review before sending.';
- }catch(e){if(id===requestId)statusEl.textContent=e.message}
- finally{if(id===requestId)button.disabled=false}
-}
-function schedule(){clearTimeout(timer);timer=setTimeout(generate,450)}
-incomingEl.addEventListener('input',schedule);draftEl.addEventListener('input',schedule);
-contextEl.addEventListener('input',schedule);toneEl.addEventListener('change',schedule);
-button.addEventListener('click',generate);generate();
-</script>
+    <div class="note">
+      <strong>Prototype limitation:</strong> this page only reads text entered here. It is not yet connected to your native Teams chats or compose box. Review suggestions before sending, and don't submit confidential workplace information unless your organization approves this processing.
+    </div>
+  </main>
+  
+  <script src="script.js"></script>
 </body>
 </html>

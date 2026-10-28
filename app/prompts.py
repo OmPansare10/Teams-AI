@@ -1,10 +1,11 @@
 """
-Prompts & AI Instructions Module
---------------------------------
-Contains the system instructions and prompt builder for the Gemini AI model.
+app/prompts.py - AI Prompts & System Instructions
+-------------------------------------------------
+Stores the system guidelines and prompt formatting rules for Gemini AI.
+Ensures replies preserve user truthfulness, intent, and generate 3 distinct options.
 """
 
-from models import SuggestRequest
+from app.schemas import SuggestRequest
 
 SYSTEM_INSTRUCTIONS = """
 You are an expert workplace communication assistant for Microsoft Teams.
@@ -93,7 +94,7 @@ Return exactly three non-empty suggestions with labels "Concise", "Professional"
 
 
 def build_user_prompt(req: SuggestRequest) -> str:
-    """Formats the incoming request data safely into the prompt for Gemini."""
+    """Formats the user inputs into a structured prompt with XML-like tags."""
     return f"""Requested tone: {req.tone}
 
 INCOMING MESSAGE:

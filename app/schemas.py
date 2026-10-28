@@ -1,29 +1,30 @@
 """
-Data Models & Schemas Module
-----------------------------
-Defines the Pydantic schemas for requests, responses, and validation rules.
+app/schemas.py - Data Validation & Pydantic Models
+--------------------------------------------------
+Defines the structure and validation rules for requests and responses.
+Uses Pydantic to ensure all data is clean, safe, and formatted correctly.
 """
 
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
-# Allowed reply tones for user selection
+# Allowed reply tones for the user to choose from
 AllowedTone = Literal["professional", "polite", "concise", "friendly"]
 
-# Allowed draft status classifications detected by the AI
+# Allowed draft statuses detected from the user's draft reply
 DraftStatus = Literal[
     "completed", "in_progress", "not_started", "blocked", "agreement",
     "disagreement", "question", "greeting", "other", "unclear"
 ]
 
-# Required suggestion labels for the 3 distinct options
+# Required suggestion labels for the 3 distinct output options
 SuggestionLabel = Literal["Concise", "Professional", "Collaborative"]
 
 
 class SuggestRequest(BaseModel):
-    """Input payload sent from the frontend when requesting reply suggestions."""
+    """Data sent from the frontend to request reply suggestions."""
     incoming_message: str = Field(..., max_length=5000, description="The message received")
-    draft_message: str = Field(..., max_length=3000, description="The user's intended reply")
+    draft_message: str = Field(..., max_length=3000, description="The user's rough reply")
     context: str = Field(default="", max_length=6000, description="Optional previous conversation context")
     tone: AllowedTone = Field(default="professional", description="Desired reply tone")
 
@@ -52,7 +53,7 @@ class SuggestRequest(BaseModel):
 
 
 class ReplyOption(BaseModel):
-    """Single reply suggestion option with its style label and reply text."""
+    """A single reply option containing its style label and reply text."""
     label: SuggestionLabel
     reply: str = Field(..., min_length=1)
 
@@ -65,7 +66,7 @@ class ReplyOption(BaseModel):
 
 
 class SuggestResponse(BaseModel):
-    """Output payload returned to the frontend containing intent, status, and 3 suggestions."""
+    """Data returned to the frontend containing intent, status, and 3 replies."""
     detected_intent: str = Field(..., min_length=1)
     detected_draft_status: DraftStatus
     suggestions: list[ReplyOption]
