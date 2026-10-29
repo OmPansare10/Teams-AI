@@ -32,9 +32,13 @@ class TestTeamsReplyAssistant(unittest.TestCase):
         self.orig_client = app.client
         self.mock_gemini = MagicMock()
         app.client = self.mock_gemini
+        import app.routes as routes
+        routes._rate_limit_records.clear()
 
     def tearDown(self):
         app.client = self.orig_client
+        import app.routes as routes
+        routes._rate_limit_records.clear()
 
     def _mock_response(self, text: str):
         mock_resp = MagicMock()
@@ -395,6 +399,123 @@ class TestTeamsReplyAssistant(unittest.TestCase):
         self.assertTrue(hasattr(gemini_service, "generate_suggestions"))
         self.assertTrue(hasattr(routes, "router"))
         self.assertTrue(hasattr(main, "app"))
+
+    # Requirement 19: Access key authentication (Phase 5 Security)
+    def test_19_access_key_authentication(self):
+        import app.config as config
+        orig_key = config.APP_ACCESS_KEY
+        try:
+            config.APP_ACCESS_KEY = "prod-secret-passphrase-99"
+
+            valid_json = {
+                "detected_intent": "Update",
+                "detected_draft_status": "in_progress",
+                "suggestions": [
+                    {"label": "Concise", "reply": "On it."},
+                    {"label": "Professional", "reply": "I am working on this now."},
+                    {"label": "Collaborative", "reply": "Let's coordinate on this."}
+                ]
+            }
+            self._mock_response(json.dumps(valid_json))
+
+            # Case A: Request without key is rejected with 401
+            res_no_key = self.client.post("/api/suggest", json={
+                "incoming_message": "Can you review?",
+                "draft_message": "Reviewing now"
+            })
+            self.assertEqual(res_no_key.status_code, 401)
+            self.assertIn("Invalid or missing access key", res_no_key.json().get("detail", ""))
+
+            # Case B: Request with wrong key is rejected with 401
+            res_wrong_key = self.client.post("/api/suggest", json={
+                "incoming_message": "Can you review?",
+                "draft_message": "Reviewing now"
+            }, headers={"X-Access-Key": "wrong-key"})
+            self.assertEqual(res_wrong_key.status_code, 401)
+
+            # Case C: Request with correct X-Access-Key succeeds with 200
+            res_valid_header = self.client.post("/api/suggest", json={
+                "incoming_message": "Can you review?",
+                "draft_message": "Reviewing now"
+            }, headers={"X-Access-Key": "prod-secret-passphrase-99"})
+            self.assertEqual(res_valid_header.status_code, 200)
+            self.assertEqual(len(res_valid_header.json()["suggestions"]), 3)
+
+            # Case D: Request with Authorization Bearer token succeeds with 200
+            res_bearer = self.client.post("/api/suggest", json={
+                "incoming_message": "Can you review?",
+                "draft_message": "Reviewing now"
+            }, headers={"Authorization": "Bearer prod-secret-passphrase-99"})
+            self.assertEqual(res_bearer.status_code, 200)
+
+        finally:
+            config.APP_ACCESS_KEY = orig_key
+
+    # Requirement 20: Rate limiting protection (Phase 5 Security)
+    def test_20_rate_limiting(self):
+        import app.routes as routes
+        import app.config as config
+
+        routes._rate_limit_records.clear()
+        orig_limit = config.RATE_LIMIT_PER_MINUTE
+        try:
+            config.RATE_LIMIT_PER_MINUTE = 3
+
+            valid_json = {
+                "detected_intent": "Update",
+                "detected_draft_status": "in_progress",
+                "suggestions": [
+                    {"label": "Concise", "reply": "On it."},
+                    {"label": "Professional", "reply": "Working on it."},
+                    {"label": "Collaborative", "reply": "Happy to help."}
+                ]
+            }
+            self._mock_response(json.dumps(valid_json))
+
+            payload = {
+                "incoming_message": "Test message",
+                "draft_message": "Test draft"
+            }
+
+            # First 3 requests succeed
+            for _ in range(3):
+                res = self.client.post("/api/suggest", json=payload)
+                self.assertEqual(res.status_code, 200)
+
+            # 4th request exceeds rate limit and returns 429
+            res_limited = self.client.post("/api/suggest", json=payload)
+            self.assertEqual(res_limited.status_code, 429)
+            self.assertIn("rate limit exceeded", res_limited.json().get("detail", "").lower())
+
+        finally:
+            config.RATE_LIMIT_PER_MINUTE = orig_limit
+            routes._rate_limit_records.clear()
+
+    # Requirement 21: Request payload size limits (Phase 5 Security)
+    def test_21_request_payload_size_limit(self):
+        # Oversized Content-Length header is rejected with 413
+        res = self.client.post(
+            "/api/suggest",
+            json={"incoming_message": "Hello", "draft_message": "Hi"},
+            headers={"content-length": "999999"}
+        )
+        self.assertEqual(res.status_code, 413)
+        self.assertIn("exceeds allowed size", res.json().get("detail", "").lower())
+
+    # Requirement 22: Security headers and health check auth status
+    def test_22_security_headers_and_health_endpoint(self):
+        # Check health endpoint returns auth_required boolean without leaking secret
+        res = self.client.get("/api/health")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["ok"])
+        self.assertIn("auth_required", data)
+        self.assertIn("api_key_configured", data)
+
+        # Check standard security headers
+        self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
 
 
 if __name__ == "__main__":

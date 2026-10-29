@@ -118,9 +118,15 @@ async function generate() {
   setStatus("Generating 3 replies with Gemini AI…", "loading");
 
   try {
+    const headers = { "Content-Type": "application/json" };
+    const savedKey = localStorage.getItem("teams_assistant_access_key");
+    if (savedKey) {
+      headers["X-Access-Key"] = savedKey;
+    }
+
     const res = await fetch("/api/suggest", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         incoming_message: incoming,
         draft_message: draft,
@@ -132,6 +138,17 @@ async function generate() {
     const data = await res.json().catch(() => null);
 
     if (!res.ok) {
+      if (res.status === 401) {
+        localStorage.removeItem("teams_assistant_access_key");
+        const enteredKey = prompt("This instance is protected. Please enter the Access Key:");
+        if (enteredKey && enteredKey.trim()) {
+          localStorage.setItem("teams_assistant_access_key", enteredKey.trim());
+          setStatus("Access key saved. Please click 'Generate replies' again.", "normal");
+          return;
+        }
+        throw new Error("Unauthorized: Invalid or missing access key.");
+      }
+
       let friendlyError = "Unable to generate replies right now. Please try again.";
       if (res.status === 429) {
         friendlyError = "The AI service is busy. Please wait before trying again.";

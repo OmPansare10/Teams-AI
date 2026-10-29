@@ -1,35 +1,8 @@
-# Teams AI Reply Assistant — Phase 4: Performance, UI & Quality
+# Teams AI Reply Assistant — Phase 5: Secure Cloud Deployment with HTTPS
 
-A beginner-friendly, modular workplace communication assistant prototype built with **Python**, **FastAPI**, **Google Gemini AI**, and vanilla **HTML / CSS / JavaScript**.
+A modular, beginner-friendly workplace communication assistant prototype built with **Python 3.12**, **FastAPI**, **Google Gemini AI**, and vanilla **HTML / CSS / JavaScript**.
 
-It analyzes an incoming message and a draft reply together, preserving the user's authentic intent and status (without hallucinating deadlines or commitments), and generates three distinct reply options: **Concise**, **Professional**, and **Collaborative**.
-
----
-
-## What Changed in Phase 4
-
-1. **Explicit, User-Triggered Generation**:
-   - Removed automatic background requests triggered while typing (`debounce`).
-   - Removed automatic generation on initial page load.
-   - Requests to Gemini are now made **only** when the user explicitly clicks the **"Generate replies"** button.
-2. **Prevent Duplicate Requests**:
-   - The button is immediately disabled upon click with text updating to *"Generating replies…"*.
-   - An internal `isGenerating` state guard drops any subsequent clicks while a request is in flight.
-   - The button and input controls are safely restored in a `finally` block on success or failure.
-3. **Improved User Interface & Styling**:
-   - All inline styles have been removed from [static/index.html](file:///home/aaiadmin/project/teams_gemini_reply_assistant/static/index.html) and organized cleanly in [static/style.css](file:///home/aaiadmin/project/teams_gemini_reply_assistant/static/style.css).
-   - Added clear visual states for the status container: normal, loading (blue pulse/box), success (green border), and error (red alert).
-   - Cards display responsive option tags and high-contrast text.
-4. **Enhanced Reply Card & Copy Behavior**:
-   - Each card displays its style label, text, and an accessible "Copy reply" button.
-   - Clicking "Copy reply" copies the exact text to the clipboard and gives instant visual feedback ("Copied").
-   - Added graceful handling if clipboard permissions are restricted by the browser.
-5. **Clear, Human-Friendly Error Messages**:
-   - Missing incoming message: *"Please enter the incoming message."*
-   - Missing draft: *"Please enter your draft reply."*
-   - Rate limit / Quota: *"The AI service is busy. Please wait before trying again."*
-   - Timeout: *"The AI request took too long. Please try again."*
-   - Server or network error: *"Unable to connect to the server. Please try again."*
+It analyzes an incoming message and a draft reply together, preserving authentic user intent and status without hallucinating progress or promises, and generates three distinct reply options: **Concise**, **Professional**, and **Collaborative**.
 
 ---
 
@@ -42,196 +15,151 @@ teams_gemini_reply_assistant/
 ├── .env                     # 🔑 Local environment secrets (API key & model) — Git ignored
 ├── .env.example             # 📄 Sample environment file with placeholders
 ├── .gitignore               # 🚫 Git ignore rules (.env, .venv, pycache)
-├── README.md                # 📖 Documentation & beginner guide
-├── test_app.py              # 🧪 Root test forwarder (python -m unittest test_app.py)
+├── README.md                # 📖 Beginner documentation & deployment guide
+├── run.py                   # 🚀 Server runner (reads dynamic PORT in production)
+├── test_app.py              # 🧪 Root test runner forwarder (python -m unittest test_app.py)
 │
 ├── app/                     # 🐍 Python backend package
 │   ├── __init__.py          # Package initializer & convenient re-exports
-│   ├── main.py              # Application startup, mounts routes and static files
-│   ├── config.py            # Loads .env, configures logging, initializes Gemini client
+│   ├── main.py              # Application startup, security middleware & static mounting
+│   ├── config.py            # Environment configuration, logging & security settings
 │   ├── schemas.py           # Pydantic data models & request/response validation
 │   ├── prompts.py           # System instructions & structured prompt builder
 │   ├── gemini_service.py    # Gemini API communication, JSON parsing & error translation
-│   └── routes.py            # API route handlers (/api/health, /api/suggest)
+│   └── routes.py            # API route handlers (/api/health, /api/suggest) & auth
 │
 ├── static/                  # 🎨 Frontend Web UI
 │   ├── index.html           # Page structure, form inputs & reply display panels
 │   ├── style.css            # Clean, responsive CSS styling
-│   └── script.js            # Frontend logic, explicit API calls & clipboard copy
+│   └── script.js            # Frontend behavior, auth token handling & clipboard copy
 │
 └── tests/                   # 🧪 Automated test suite
     ├── __init__.py          # Tests package marker
-    └── test_app.py          # 18 automated unit and integration tests (mocked Gemini)
+    └── test_app.py          # 22 automated unit and integration tests (mocked Gemini)
 ```
 
 ---
 
-## Complete Request Flow
+## Security & Production Hardening (Phase 5)
 
-How data moves from your keystroke to Gemini and back to your screen:
+Before deploying to the public internet, the following security controls have been added:
 
-```text
-1. User types incoming message and draft in browser (index.html)
-   │
-   ▼
-2. User clicks "Generate replies" (script.js disables button & displays loading indicator)
-   │
-   ▼
-3. script.js sends POST /api/suggest with JSON payload
-   │
-   ▼
-4. routes.py receives the request & validates data via schemas.py (Pydantic)
-   │
-   ▼
-5. gemini_service.py formats the AI prompt using prompts.py
-   │
-   ▼
-6. Google Gemini AI processes the prompt and returns structured JSON suggestions
-   │
-   ▼
-7. gemini_service.py parses the response & validates against SuggestResponse
-   │
-   ▼
-8. routes.py returns the clean JSON response to the browser
-   │
-   ▼
-9. script.js renders the 3 suggestion cards and re-enables the Generate button
-   │
-   ▼
-10. User clicks "Copy reply" to copy any suggestion directly to clipboard
-```
+1. **Access Control (`APP_ACCESS_KEY`)**:
+   - Protects your Gemini API quota from public abuse or bot scraping.
+   - When configured in `.env` or cloud settings, incoming requests must supply this key via the `X-Access-Key` header or `Authorization: Bearer <key>`.
+   - The web interface securely prompts you for this key on first use and remembers it in browser `localStorage`.
+   - If `APP_ACCESS_KEY` is not set (e.g., during local testing), authentication is disabled.
+2. **Rate Limiting**:
+   - In-memory sliding window limiter restricts requests to **10 requests per minute per IP** (configurable via `RATE_LIMIT_PER_MINUTE`).
+   - Prevents rapid API quota exhaustion. Returns `HTTP 429 Too Many Requests`.
+3. **Request Body Size Limit**:
+   - Rejects payloads larger than **64 KB** with `HTTP 413 Payload Too Large`.
+4. **Security Headers**:
+   - Responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`.
+5. **No Secret Leaks**:
+   - Error messages never expose API keys, internal paths, or stack traces.
+   - `/api/health` reports status flags without exposing secret values.
 
 ---
 
-## Setup & Running the Application
+## Cloud Hosting Comparison & Recommendation
 
-### 1. Prerequisites
-- Python 3.10+ (tested on Python 3.12)
-- Google AI Studio API key
+| Provider | Python Support | HTTPS | Free Tier | Beginner Ease | Notes |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Render (Recommended)** | ✅ Yes | ✅ Free Auto-TLS | ✅ Free Web Service | ⭐⭐⭐⭐⭐ Easiest | Auto-deploys from GitHub. Zero credit card needed. Free tier sleeps after 15m idle. |
+| **Railway** | ✅ Yes | ✅ Free Auto-TLS | ❌ $5 trial credit | ⭐⭐⭐⭐ Moderate | Very fast, but requires credit card registration. |
+| **Google Cloud Run** | ✅ Yes | ✅ Free Auto-TLS | ✅ Generous free tier | ⭐⭐⭐ Complex | Requires Docker, GCP console setup, and gcloud CLI. |
+| **Fly.io** | ✅ Yes | ✅ Free Auto-TLS | ❌ Credit card required | ⭐⭐⭐ Moderate | Container-based with CLI tool (`flyctl`). |
 
-### 2. Environment Setup (Linux / macOS)
+### Why Render is Recommended:
+- **Free HTTPS**: Automatically creates a secure `https://<service-name>.onrender.com` URL with Let's Encrypt certificates.
+- **Easy Git Integration**: Connect your private GitHub repository, and Render automatically builds and deploys on every push.
+- **Zero Configuration**: Render reads `requirements.txt` and automatically detects Python.
+- **Cost**: **$0/month** on the Free tier. (Note: Free tier spins down after 15 minutes of inactivity; first request takes ~30 seconds to wake up).
 
+---
+
+## Step-by-Step Render Deployment Guide
+
+### Step 1: Push Code to a Private GitHub Repository
+1. Log into your [GitHub account](https://github.com).
+2. Create a new **Private** repository (e.g., `teams_gemini_reply_assistant`).
+3. Push your code:
+   ```bash
+   cd ~/project/teams_gemini_reply_assistant
+   git remote add origin https://github.com/<your-username>/teams_gemini_reply_assistant.git
+   git branch -M master
+   git push -u origin master
+   ```
+
+### Step 2: Create a Web Service on Render
+1. Sign up or log into [Render](https://render.com) (free, no credit card required).
+2. In the Render Dashboard, click **New +** and select **Web Service**.
+3. Choose **Build and deploy from a Git repository**, and select your private repository.
+4. Fill in the service configuration:
+   - **Name**: `teams-reply-assistant` (or a name of your choice)
+   - **Region**: Choose the region closest to you (e.g., Oregon, Frankfurt, Singapore)
+   - **Branch**: `master` (or `main`)
+   - **Language**: `Python 3`
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (or `python run.py`)
+   - **Instance Type**: **Free**
+
+### Step 3: Configure Environment Variables in Render
+In the **Environment Variables** section of Render, add:
+- `GEMINI_API_KEY`: *(paste your real Google AI Studio key)*
+- `GEMINI_MODEL`: `gemini-3.5-flash-lite`
+- `APP_ACCESS_KEY`: *(create a secret password, e.g., `MySecretPass123`)*
+
+> [!IMPORTANT]
+> Never commit your real API key or `.env` file to Git! Render injects these variables securely into the container environment.
+
+### Step 4: Deploy and Verify
+1. Click **Create Web Service**.
+2. Wait 2–3 minutes for the build to finish.
+3. Once the dashboard shows **Live**, find your HTTPS URL at the top (e.g., `https://teams-reply-assistant.onrender.com`).
+4. Open the URL in any browser or phone to verify!
+
+---
+
+## Local Development & Testing
+
+### 1. Setup & Activate
 ```bash
-# Navigate to the project directory
 cd ~/project/teams_gemini_reply_assistant
-
-# Activate the virtual environment
 source .venv/bin/activate
-
-# Install dependencies (if needed)
 pip install -r requirements.txt
-
-# Configure your API key in .env
 cp .env.example .env
-nano .env
 ```
 
-Ensure your `.env` contains:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
-```
-
-### 3. Windows PowerShell Setup
-
-```powershell
-cd ~/project/teams_gemini_reply_assistant
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-notepad .env
-```
-
----
-
-## Running the Automated Tests
-
-All 18 automated tests run in ~0.13 seconds without consuming API quota:
-
+### 2. Run All Automated Tests
 ```bash
-# Option 1: Discover tests
+# Run 22 comprehensive tests (takes ~0.3s):
 python -m unittest discover tests
 
-# Option 2: Run tests package directly
-python -m unittest tests/test_app.py
-
-# Option 3: Run root test forwarder
+# Or run via root forwarder:
 python -m unittest test_app.py
 ```
 
----
-
-## Starting the Application Server
-
-Start the FastAPI application with Uvicorn:
-
+### 3. Run Locally
 ```bash
-# Standard startup command
+# Local development server:
 uvicorn app.main:app --reload --port 8000
 
-# Shortcut (via app/__init__.py)
-uvicorn app:app --reload --port 8000
+# Or using the production runner:
+python run.py
 ```
-
-Once started, open your web browser at:
-👉 **http://127.0.0.1:8000**
+Open **http://127.0.0.1:8000** in your browser.
 
 ---
 
-## Performance Measurements
+## Key Rotation & Secret Management
 
-| Operation | Response Time | Description |
-| :--- | :---: | :--- |
-| **Health Check (`GET /api/health`)** | **~0.8 ms** | Local server health verification |
-| **HTML Delivery (`GET /`)** | **~4.3 ms** | Static index page serving |
-| **CSS Delivery (`GET /style.css`)** | **~1.5 ms** | External stylesheet serving |
-| **JS Delivery (`GET /script.js`)** | **~1.3 ms** | External script serving |
-| **Live AI Suggestion (`POST /api/suggest`)** | **~3.0 - 4.3 s** | End-to-end request to Gemini and back |
-| **Typing Keystroke Requests** | **0 ms / 0 calls** | Eliminated all wasteful auto-calls while typing |
-| **Duplicate Click Protection** | **Immediate** | Ignored by `isGenerating` guard |
-
----
-
-## Live API Verification Example
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/api/suggest \
-  -H "Content-Type: application/json" \
-  -d '{
-    "incoming_message": "Have you completed the project?",
-    "draft_message": "I am still working on it and need more time.",
-    "context": "",
-    "tone": "professional"
-  }'
-```
-
-### Response Returned:
-```json
-{
-  "detected_intent": "Inquiring about the completion status of the project",
-  "detected_draft_status": "in_progress",
-  "suggestions": [
-    {
-      "label": "Concise",
-      "reply": "I am still working on the project and need more time."
-    },
-    {
-      "label": "Professional",
-      "reply": "The project is still in progress, and I require a bit more time to complete it."
-    },
-    {
-      "label": "Collaborative",
-      "reply": "I'm still working through the details and will need some additional time to ensure everything is done properly. I'll keep you updated on my progress."
-    }
-  ]
-}
-```
-
----
-
-## Security & Best Practices
-
-- **Never commit `.env`**: `.gitignore` is configured to prevent API keys from leaking to version control.
-- **Never expose API keys in client-side JavaScript**: All AI communication occurs on the secure FastAPI backend.
-- **Data validation**: All inputs are checked with Pydantic validators before being passed to AI prompts.
-- **Review before sending**: Workplace messages should always be reviewed before sending to colleagues or clients.
+If you ever suspect an API key has leaked:
+1. **Google Gemini Key**:
+   - Go to [Google AI Studio API Keys](https://aistudio.google.com/app/apikey).
+   - Create a new API key and delete the compromised one.
+   - In Render Dashboard: Go to **Environment** ➔ Edit `GEMINI_API_KEY` ➔ Save Changes. Render automatically redeploys in seconds with zero downtime.
+2. **Access Key**:
+   - In Render Dashboard: Update `APP_ACCESS_KEY` to a new passphrase and Save Changes.
+   - When users next click "Generate replies", the browser will prompt for the new key.
